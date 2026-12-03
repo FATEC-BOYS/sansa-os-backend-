@@ -16,8 +16,12 @@ import { registerZohoEmailRoutes } from "./routes/zoho-email.js";
 
 import { registerIntegrationHealthRoutes } from "./routes/integration-health.js";
 
+import {safeSerializers, registerObservability, generateRequestId} from "./lib/observability.js";
+import {registerPrivacyRoutes} from "./routes/privacy.js";
+
 const prisma = new PrismaClient();
-const app = Fastify({logger: true});
+const app = Fastify({logger: {serializers: safeSerializers}, disableRequestLogging: true, genReqId: generateRequestId});
+registerObservability(app);
 await app.register(rawBodyPlugin,{field:"rawBody",global:false,encoding:false,runFirst:true});
 const key = process.env.INTERNAL_API_KEY ?? "";
 
@@ -164,6 +168,7 @@ function requestErrorLog(error: unknown) {
   app.log.error({errorType: error instanceof Error ? error.name : "Unknown"}, "CRM sync failed");
 }
 
+registerPrivacyRoutes(app,prisma);
 registerIntegrationHealthRoutes(app);
 registerDiscoveryRoutes(app,prisma);
 registerAgentRoutes(app,prisma);

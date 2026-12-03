@@ -1,3 +1,4 @@
+import {recordWhatsAppDecision} from "../lib/observability.js";
 import type {FastifyInstance,FastifyRequest} from "fastify";
 import type {PrismaClient} from "@prisma/client";
 import {Prisma} from "@prisma/client";
@@ -83,6 +84,7 @@ export function registerMetaWhatsAppRoutes(app:FastifyInstance,prisma:PrismaClie
           // Store minimal customer data, never raw Meta payloads, sensitive credentials or token.
           try{
             const body=item.type==="text"?item.text?.body?.slice(0,2000)??null:null;
+            let telemetry: {stage:string; optedOut:boolean; handoff:boolean} | undefined;
             await prisma.$transaction(async tx=>{
               const conversation=await tx.whatsAppConversation.upsert({
                 where:{waId:item.from},
@@ -103,6 +105,7 @@ export function registerMetaWhatsAppRoutes(app:FastifyInstance,prisma:PrismaClie
                   validationStatus:conversation.validationStatus==="verified"?"verified":conversation.validationStatus==="pending"?"pending":"unverified",
                   optedOut:conversation.optedOut
                 },body);
+                telemetry={stage:decision.stage,optedOut:decision.optedOut||conversation.optedOut,handoff:decision.needsHuman};
                 await tx.whatsAppConversation.update({
                   where:{id:conversation.id},
                   data:{
@@ -132,6 +135,7 @@ export function registerMetaWhatsAppRoutes(app:FastifyInstance,prisma:PrismaClie
                 await tx.activity.create({data:{kind:"whatsapp_media_review",message:`WhatsApp ${phoneMasked(item.from)}: mídia ou tipo não textual recebido; revisão humana necessária.`}});
               }
             });
+            if(telemetry)recordWhatsAppDecision(telemetry.stage,telemetry.optedOut,telemetry.handoff);
             received++;
           }catch(error){
             if(isDuplicate(error)){duplicates++;continue;}

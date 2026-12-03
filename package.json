@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/server.js",
+    "start": "node scripts/start.mjs",
     "test": "tsx --test src/lib/*.test.ts",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
@@ -21,6 +21,7 @@
     "googleapis": "^150.0.0",
     "imapflow": "^2.11.0",
     "mailparser": "^3.14.3",
+    "newrelic": "^14.14.0",
     "openai": "^6.0.0",
     "pdf-lib": "^1.17.1",
     "prisma": "^6.18.0",
