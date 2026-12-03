@@ -1,5 +1,13 @@
 # Demonstração SANSA: observabilidade e privacidade
 
+## Sentry
+
+Configure `SENTRY_DSN` apenas no backend. Defina `SANSA_TELEMETRY_ENV=demo` somente em um ambiente isolado de demonstração, com dados sintéticos. Sem DSN, o Sentry não envia dados. Não habilite os dois provedores no mesmo ambiente de demonstração.
+
+O Sentry recebe duração e situação de operações explicitamente nomeadas para o webhook e banco, mais o estágio e dois indicadores booleanos no fluxo de atendimento. Falhas são sinalizadas com uma exceção criada com texto fixo e uma stack do ponto de captura; a exceção original não é enviada. Integrações automáticas, captura de logs e propagação de contexto por cabeçalhos ficam desativadas. Não acrescente telefones, conteúdo das mensagens, IDs de conversas, cabeçalhos ou argumentos do banco.
+
+Para verificar com dados sintéticos: faça `npm run build`, configure a DSN e o ambiente de demonstração no shell e execute `node scripts/sentry-smoke.mjs`. O script não chama a Meta, não envia WhatsApp e não toca no banco. Localize o ID produzido no Sentry; só considere verificado quando ele aparecer no painel.
+
 ## New Relic
 
 O comando `npm start` carrega o agente antes do servidor quando NEW_RELIC_LICENSE_KEY está presente. Configure essa chave privada e NEW_RELIC_APP_NAME no serviço backend. Sem chave, a aplicação funciona com logs locais. Não use variáveis públicas do frontend. Faça build antes de iniciar.
