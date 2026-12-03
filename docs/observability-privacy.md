@@ -8,6 +8,8 @@ O Sentry recebe duração e situação de operações explicitamente nomeadas pa
 
 Para verificar com dados sintéticos: faça `npm run build`, configure a DSN e o ambiente de demonstração no shell e execute `node scripts/sentry-smoke.mjs`. O script não chama a Meta, não envia WhatsApp e não toca no banco. Localize o ID produzido no Sentry; só considere verificado quando ele aparecer no painel.
 
+Após o primeiro healthcheck bem-sucedido de cada processo fora da demo, a API envia uma única verificação sintética, `sansa.deployment.check`, que não depende da amostragem normal de 10%. O log registra apenas a primeira aceitação do coletor ou uma falha de transporte, sem mensagem, DSN ou dados da requisição.
+
 ## New Relic
 
 O comando `npm start` carrega o agente antes do servidor quando NEW_RELIC_LICENSE_KEY está presente. Configure essa chave privada e NEW_RELIC_APP_NAME no serviço backend. Sem chave, a aplicação funciona com logs locais. Não use variáveis públicas do frontend. Faça build antes de iniciar.

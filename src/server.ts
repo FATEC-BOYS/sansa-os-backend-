@@ -17,7 +17,7 @@ import { registerZohoEmailRoutes } from "./routes/zoho-email.js";
 import { registerIntegrationHealthRoutes } from "./routes/integration-health.js";
 
 import {safeSerializers, registerObservability, generateRequestId} from "./lib/observability.js";
-import {initSentryMonitoring,monitorOperation,reportOperationFailure} from "./lib/sentry-monitor.js";
+import {initSentryMonitoring,monitorOperation,reportDeploymentProbe,reportOperationFailure} from "./lib/sentry-monitor.js";
 import {registerPrivacyRoutes} from "./routes/privacy.js";
 
 initSentryMonitoring();
@@ -47,7 +47,8 @@ app.addHook("onRequest", async (request, reply) => {
 
 app.get("/health", async (_request, reply) => {
   try {
-    await monitorOperation("health.database", () => prisma.$queryRaw`SELECT 1`);
+    await monitorOperation("health.database", async () => { await prisma.$queryRaw`SELECT 1`; });
+    reportDeploymentProbe();
     return {ok: true, service: "sansa-os-backend", database: "connected"};
   } catch {
     reportOperationFailure("health.database");
