@@ -1,3 +1,5 @@
+import {markDecision,monitorOperation,reportOperationFailure} from "../lib/sentry-monitor.js";
+import {recordWhatsAppDecision} from "../lib/observability.js";
 import type {FastifyInstance,FastifyRequest} from "fastify";
 import type {PrismaClient} from "@prisma/client";
 import {Prisma} from "@prisma/client";
@@ -63,7 +65,7 @@ export function registerMetaWhatsAppRoutes(app:FastifyInstance,prisma:PrismaClie
     return reply.type("text/plain").code(200).send(query["hub.challenge"]);
   });
 
-  app.post(endpoint,{config:{rawBody:true},bodyLimit:256*1024},async(request,reply)=>{
+  app.post(endpoint,{config:{rawBody:true},bodyLimit:256*1024},async(request,reply)=>monitorOperation("whatsapp.ingestion",async()=>{
     const secret=process.env.META_APP_SECRET;
     const expectedPhone=process.env.META_WA_PHONE_NUMBER_ID;
     if(!secret||secret.length<16||!expectedPhone)
@@ -83,7 +85,8 @@ export function registerMetaWhatsAppRoutes(app:FastifyInstance,prisma:PrismaClie
           // Store minimal customer data, never raw Meta payloads, sensitive credentials or token.
           try{
             const body=item.type==="text"?item.text?.body?.slice(0,2000)??null:null;
-            await prisma.$transaction(async tx=>{
+            let telemetry: {stage:string; optedOut:boolean; handoff:boolean} | undefined;
+            await monitorOperation("whatsapp.storage",()=>prisma.$transaction(async tx=>{
               const conversation=await tx.whatsAppConversation.upsert({
                 where:{waId:item.from},
                 create:{
@@ -103,6 +106,7 @@ export function registerMetaWhatsAppRoutes(app:FastifyInstance,prisma:PrismaClie
                   validationStatus:conversation.validationStatus==="verified"?"verified":conversation.validationStatus==="pending"?"pending":"unverified",
                   optedOut:conversation.optedOut
                 },body);
+                telemetry={stage:decision.stage,optedOut:decision.optedOut||conversation.optedOut,handoff:decision.needsHuman};
                 await tx.whatsAppConversation.update({
                   where:{id:conversation.id},
                   data:{
@@ -131,10 +135,15 @@ export function registerMetaWhatsAppRoutes(app:FastifyInstance,prisma:PrismaClie
                 await tx.whatsAppConversation.update({where:{id:conversation.id},data:{handoffRequired:true,stage:"human_handoff"}});
                 await tx.activity.create({data:{kind:"whatsapp_media_review",message:`WhatsApp ${phoneMasked(item.from)}: mídia ou tipo não textual recebido; revisão humana necessária.`}});
               }
-            });
+            }));
+            if(telemetry){
+              recordWhatsAppDecision(telemetry.stage,telemetry.optedOut,telemetry.handoff);
+              markDecision(telemetry.stage,telemetry.optedOut,telemetry.handoff);
+            }
             received++;
           }catch(error){
             if(isDuplicate(error)){duplicates++;continue;}
+            reportOperationFailure("whatsapp.storage");
             app.log.error({reason:error instanceof Error?error.name:"unknown"},"WhatsApp ingestion transaction failed");
             // Meta may retry. Transaction and unique message ID prevent duplicate proposals.
             return reply.code(500).send({error:"Message storage unavailable"});
@@ -147,7 +156,7 @@ export function registerMetaWhatsAppRoutes(app:FastifyInstance,prisma:PrismaClie
       message:JSON.stringify({received,duplicates,ignored})
     }});
     return reply.code(200).send({ok:true,received,duplicates,ignored});
-  });
+  }));
 
   // These internal endpoints still require INTERNAL_API_KEY via global hook.
   app.get("/api/whatsapp/status",async()=>{

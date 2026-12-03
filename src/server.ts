@@ -16,8 +16,14 @@ import { registerZohoEmailRoutes } from "./routes/zoho-email.js";
 
 import { registerIntegrationHealthRoutes } from "./routes/integration-health.js";
 
+import {safeSerializers, registerObservability, generateRequestId} from "./lib/observability.js";
+import {initSentryMonitoring,monitorOperation,reportOperationFailure} from "./lib/sentry-monitor.js";
+import {registerPrivacyRoutes} from "./routes/privacy.js";
+
+initSentryMonitoring();
 const prisma = new PrismaClient();
-const app = Fastify({logger: true});
+const app = Fastify({logger: {serializers: safeSerializers}, disableRequestLogging: true, genReqId: generateRequestId});
+registerObservability(app);
 await app.register(rawBodyPlugin,{field:"rawBody",global:false,encoding:false,runFirst:true});
 const key = process.env.INTERNAL_API_KEY ?? "";
 
@@ -41,9 +47,10 @@ app.addHook("onRequest", async (request, reply) => {
 
 app.get("/health", async (_request, reply) => {
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    await monitorOperation("health.database", () => prisma.$queryRaw`SELECT 1`);
     return {ok: true, service: "sansa-os-backend", database: "connected"};
   } catch {
+    reportOperationFailure("health.database");
     return reply.code(503).send({ok: false, service: "sansa-os-backend", database: "disconnected"});
   }
 });
@@ -164,6 +171,7 @@ function requestErrorLog(error: unknown) {
   app.log.error({errorType: error instanceof Error ? error.name : "Unknown"}, "CRM sync failed");
 }
 
+registerPrivacyRoutes(app,prisma);
 registerIntegrationHealthRoutes(app);
 registerDiscoveryRoutes(app,prisma);
 registerAgentRoutes(app,prisma);
